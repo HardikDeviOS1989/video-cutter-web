@@ -1,5 +1,5 @@
 const { createFFmpeg, fetchFile } = FFmpeg;
-const ffmpeg = createFFmpeg({ log: true });
+const ffmpeg = createFFmpeg({ log: false });
 
 const selectBtn = document.getElementById('select-btn');
 const changeFileBtn = document.getElementById('change-file-btn');
@@ -65,46 +65,31 @@ function fmtSRT(sec) {
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 }
 
-// Wrap long caption lines so text stays well inside frame with padding
-function wrapCaptionText(text, maxCharsPerLine = 36) {
+// Wrap long text into max 2 compact lines so it stays well inside video frame
+function wrapLines(text, maxChars = 34) {
     const words = text.trim().split(/\s+/).filter(Boolean);
     const lines = [];
     let current = '';
 
     for (const word of words) {
-        const candidate = current ? `${current} ${word}` : word;
-        if (candidate.length <= maxCharsPerLine) {
-            current = candidate;
+        const next = current ? `${current} ${word}` : word;
+        if (next.length <= maxChars) {
+            current = next;
         } else {
             if (current) lines.push(current);
             current = word;
         }
     }
     if (current) lines.push(current);
-    return lines.slice(0, 2).join('\n');
-}
-
-function buildSRTString(trimStart = 0, trimEnd = null) {
-    const filtered = captionsList
-        .map((c) => {
-            const adjStart = Math.max(0, c.start - trimStart);
-            const adjEnd = trimEnd !== null ? Math.min(trimEnd - trimStart, c.end - trimStart) : Math.max(adjStart + 0.5, c.end - trimStart);
-            return {
-                start: adjStart,
-                end: adjEnd,
-                text: wrapCaptionText(c.text, 36)
-            };
-        })
-        .filter((c) => c.end > c.start + 0.1 && c.text.length > 0);
-
-    return filtered
-        .map((c, idx) => `${idx + 1}\n${fmtSRT(c.start)} --> ${fmtSRT(c.end)}\n${c.text}\n`)
-        .join('\n');
+    return lines.slice(0, 2);
 }
 
 function updateSRTDownloadLink() {
     if (!captionsList.length) return;
-    const srtContent = buildSRTString(0, totalDuration || null);
+    const srtContent = captionsList
+        .map((c, idx) => `${idx + 1}\n${fmtSRT(c.start)} --> ${fmtSRT(c.end)}\n${wrapLines(c.text, 34).join('\n')}\n`)
+        .join('\n');
+
     const blob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
     srtDownload.href = URL.createObjectURL(blob);
     srtDownload.download = `${(selectedFile?.name || 'video').replace(/\.[^/.]+$/, '')}.srt`;
@@ -205,21 +190,21 @@ captionBtn.addEventListener('click', () => {
         for (let i = event.resultIndex; i < event.results.length; i++) {
             const transcript = event.results[i][0].transcript.trim();
             if (event.results[i].isFinal) {
-                const endT = Math.max(cueStartTime + 0.5, videoPlayer.currentTime || cueStartTime + 1);
+                const endT = Math.max(cueStartTime + 0.6, videoPlayer.currentTime || cueStartTime + 1);
                 captionsList.push({
                     start: cueStartTime,
                     end: endT,
                     text: transcript
                 });
                 cueStartTime = videoPlayer.currentTime || endT;
-                captionBox.textContent = wrapCaptionText(transcript, 36);
+                captionBox.textContent = wrapLines(transcript, 34).join('\n');
                 updateSRTDownloadLink();
             } else {
                 interimText += transcript + ' ';
             }
         }
         if (interimText.trim()) {
-            captionBox.textContent = wrapCaptionText(interimText.trim(), 36);
+            captionBox.textContent = wrapLines(interimText.trim(), 34).join('\n');
         }
     };
 
@@ -255,12 +240,12 @@ videoUpload.addEventListener('change', (e) => {
     captionBox.style.display = 'none';
     captionBox.textContent = '';
     srtDownload.style.display = 'none';
+    downloadLink.style.display = 'none';
 
     fileTitle.textContent = selectedFile.name;
     videoPlayer.src = URL.createObjectURL(selectedFile);
     uploadBox.style.display = 'none';
     editorBox.style.display = 'block';
-    downloadLink.style.display = 'none';
     statusText.textContent = 'Timeline frames banavi rahya che...';
 
     videoPlayer.onloadedmetadata = async () => {
@@ -307,7 +292,7 @@ videoPlayer.addEventListener('timeupdate', () => {
         const activeCue = captionsList.find(c => curT >= c.start && curT <= c.end);
         if (activeCue) {
             captionBox.style.display = 'block';
-            captionBox.textContent = wrapCaptionText(activeCue.text, 36);
+            captionBox.textContent = wrapLines(activeCue.text, 34).join('\n');
         } else {
             captionBox.style.display = 'none';
         }
@@ -359,6 +344,116 @@ endTimeInput.addEventListener('change', () => {
     syncTrim(endSec);
 });
 
+// Burn captions directly onto canvas frames + record trimmed segment
+async function renderBurnedVideoWithCanvas(start, end) {
+    const renderVid = document.createElement('video');
+    renderVid.src = URL.createObjectURL(selectedFile);
+    renderVid.muted = false;
+    renderVid.playsInline = true;
+
+    await new Promise((res) => { renderVid.onloadedmetadata = res; });
+
+    const vw = renderVid.videoWidth || 1280;
+    const vh = renderVid.videoHeight || 720;
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = vw;
+    outCanvas.height = vh;
+    const octx = outCanvas.getContext('2d');
+
+    const canvasStream = outCanvas.captureStream(30);
+    const combinedTracks = [...canvasStream.getVideoTracks()];
+
+    if (typeof renderVid.captureStream === 'function') {
+        const vidStream = renderVid.captureStream();
+        combinedTracks.push(...vidStream.getAudioTracks());
+    }
+
+    const finalStream = new MediaStream(combinedTracks);
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : 'video/webm';
+
+    const recorder = new MediaRecorder(finalStream, { mimeType });
+    const chunks = [];
+    recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    const donePromise = new Promise((resolve) => {
+        recorder.onstop = () => {
+            const blob = new Blob(chunks, { type: mimeType });
+            resolve(blob);
+        };
+    });
+
+    renderVid.currentTime = start;
+    await new Promise((res) => { renderVid.onseeked = res; });
+
+    const fontSize = Math.max(20, Math.round(vh * 0.042));
+    const lineHeight = Math.round(fontSize * 1.35);
+    const padX = Math.max(16, Math.round(vw * 0.025));
+    const padY = Math.max(10, Math.round(vh * 0.015));
+    const safeMarginX = Math.max(28, Math.round(vw * 0.06));
+    const safeBottom = Math.max(28, Math.round(vh * 0.06));
+
+    recorder.start();
+    await renderVid.play();
+
+    function drawFrame() {
+        if (renderVid.paused || renderVid.ended || renderVid.currentTime >= end) {
+            renderVid.pause();
+            if (recorder.state !== 'inactive') recorder.stop();
+            return;
+        }
+
+        octx.clearRect(0, 0, vw, vh);
+        octx.drawImage(renderVid, 0, 0, vw, vh);
+
+        const t = renderVid.currentTime;
+        const activeCue = captionsList.find(c => t >= c.start && t <= c.end);
+
+        if (activeCue && activeCue.text.trim()) {
+            const lines = wrapLines(activeCue.text, 34);
+            octx.font = `600 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+            octx.textAlign = 'center';
+            octx.textBaseline = 'middle';
+
+            let maxLineW = 0;
+            for (const line of lines) {
+                const w = octx.measureText(line).width;
+                if (w > maxLineW) maxLineW = w;
+            }
+
+            const maxBoxW = vw - safeMarginX * 2;
+            const boxW = Math.min(maxBoxW, maxLineW + padX * 2);
+            const boxH = lines.length * lineHeight + padY * 2;
+            const boxX = (vw - boxW) / 2;
+            const boxY = vh - safeBottom - boxH;
+
+            // Rounded dark box with padding
+            octx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+            octx.beginPath();
+            octx.roundRect(boxX, boxY, boxW, boxH, 12);
+            octx.fill();
+
+            // Draw lines centered inside box
+            octx.fillStyle = '#ffffff';
+            lines.forEach((line, idx) => {
+                const textY = boxY + padY + lineHeight * (idx + 0.5);
+                octx.fillText(line, vw / 2, textY, boxW - padX * 2);
+            });
+        }
+
+        requestAnimationFrame(drawFrame);
+    }
+
+    requestAnimationFrame(drawFrame);
+    const outBlob = await donePromise;
+    URL.revokeObjectURL(renderVid.src);
+    return outBlob;
+}
+
 cutBtn.addEventListener('click', async () => {
     if (!selectedFile) return;
 
@@ -373,54 +468,39 @@ cutBtn.addEventListener('click', async () => {
     const duration = end - start;
     cutBtn.disabled = true;
     downloadLink.style.display = 'none';
-    statusText.innerText = "FFmpeg load thai rahyu che...";
+
+    const shouldBurn = burnCaptionsCheck.checked && captionsList.length > 0;
 
     try {
-        if (!ffmpeg.isLoaded()) {
-            await ffmpeg.load();
-        }
-
-        statusText.innerText = "Video trim thai rahyu che...";
-        ffmpeg.FS('writeFile', 'input.mp4', await fetchFile(selectedFile));
-
-        const hasCaptions = burnCaptionsCheck.checked && captionsList.length > 0;
-        let args;
-
-        if (hasCaptions) {
-            const srtTrimmed = buildSRTString(start, end);
-            ffmpeg.FS('writeFile', 'subs.srt', new TextEncoder().encode(srtTrimmed));
-
-            // Safe margins (MarginL/R = 45, MarginV = 35) + dark box padding (BorderStyle=3)
-            const styleStr = "FontSize=18,PrimaryColour=&H00FFFFFF,BackColour=&H99000000,BorderStyle=3,Outline=6,Shadow=0,Alignment=2,MarginL=45,MarginR=45,MarginV=35";
-            args = [
-                '-ss', `${start}`,
-                '-i', 'input.mp4',
-                '-t', `${duration}`,
-                '-vf', `subtitles=subs.srt:force_style='${styleStr}'`,
-                '-c:v', 'libx264',
-                '-preset', 'ultrafast',
-                '-c:a', 'aac',
-                'output.mp4'
-            ];
+        if (shouldBurn) {
+            statusText.innerText = "Captions sathe video render thai rahyu che... (Segment puru thay tya sudhi rah juo)";
+            const burnedBlob = await renderBurnedVideoWithCanvas(start, end);
+            const url = URL.createObjectURL(burnedBlob);
+            downloadLink.href = url;
+            downloadLink.download = `captioned_${selectedFile.name.replace(/\.[^/.]+$/, '')}.webm`;
+            downloadLink.style.display = 'inline-block';
+            statusText.innerText = "Captions sathe video taiyar che! Download dabavo.";
         } else {
-            args = ['-ss', `${start}`, '-i', 'input.mp4', '-t', `${duration}`, '-c', 'copy', 'output.mp4'];
+            statusText.innerText = "FFmpeg load thai rahyu che...";
+            if (!ffmpeg.isLoaded()) {
+                await ffmpeg.load();
+            }
+            statusText.innerText = "Video trim thai rahyu che...";
+            ffmpeg.FS('writeFile', 'input.mp4', await fetchFile(selectedFile));
+            await ffmpeg.run('-ss', `${start}`, '-i', 'input.mp4', '-t', `${duration}`, '-c', 'copy', 'output.mp4');
+
+            const data = ffmpeg.FS('readFile', 'output.mp4');
+            const videoBlob = new Blob([data.buffer], { type: 'video/mp4' });
+            const url = URL.createObjectURL(videoBlob);
+
+            downloadLink.href = url;
+            downloadLink.download = `trimmed_${selectedFile.name}`;
+            downloadLink.style.display = 'inline-block';
+            statusText.innerText = "Video successfully cut thai gayo che!";
         }
-
-        await ffmpeg.run(...args);
-
-        const data = ffmpeg.FS('readFile', 'output.mp4');
-        const videoBlob = new Blob([data.buffer], { type: 'video/mp4' });
-        const url = URL.createObjectURL(videoBlob);
-
-        downloadLink.href = url;
-        downloadLink.download = `trimmed_${selectedFile.name}`;
-        downloadLink.style.display = 'inline-block';
-        statusText.innerText = hasCaptions
-            ? "Captions sathe video taiyar che! Download dabavo."
-            : "Video successfully cut thai gayo che!";
     } catch (error) {
         console.error(error);
-        statusText.innerText = "Error aavi: Caption burn filter mate jo error ave to 'Burn Captions in Video' uncheck kari ne try karo.";
+        statusText.innerText = "Error aavi: Fari try karo athva console error check karo.";
     } finally {
         cutBtn.disabled = false;
     }
