@@ -18,7 +18,7 @@ body {
 .cutter-app {
     background-color: #1e4275;
     width: 100%;
-    max-width: 980px;
+    max-width: 1020px;
     border-radius: 12px;
     padding: 16px 20px 22px;
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
@@ -48,7 +48,7 @@ body {
     font-size: 13px;
 }
 
-.tool-pill.active {
+.tool-pill.active, .tool-pill:hover {
     background: #2b74c7;
     border-color: #63b3ed;
     font-weight: 600;
@@ -95,7 +95,7 @@ body {
     margin-bottom: 12px;
 }
 
-/* Lock caption box strictly inside video stage with safe margins */
+/* Strictly inside video frame with safe outer gap */
 .video-stage {
     position: relative;
     display: inline-flex;
@@ -110,7 +110,7 @@ body {
 video {
     display: block;
     max-width: 100%;
-    max-height: 350px;
+    max-height: 360px;
     width: auto;
     height: auto;
     border-radius: 6px;
@@ -119,17 +119,17 @@ video {
 
 .caption-box {
     position: absolute;
-    bottom: 18px;
+    bottom: 16px;
     left: 50%;
     transform: translateX(-50%);
-    max-width: calc(100% - 36px);
+    max-width: calc(100% - 32px);
     box-sizing: border-box;
     background: rgba(0, 0, 0, 0.84);
     color: #ffffff;
-    padding: 8px 16px;
+    padding: 14px; /* Dynamically updated by JS */
     border-radius: 8px;
     font-size: 15px;
-    line-height: 1.4;
+    line-height: 1.42;
     text-align: center;
     white-space: pre-line;
     overflow-wrap: break-word;
@@ -144,7 +144,7 @@ video {
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
-    background: rgba(16, 37, 66, 0.7);
+    background: rgba(16, 37, 66, 0.72);
     padding: 10px 12px;
     border-radius: 8px;
     margin-bottom: 14px;
@@ -156,6 +156,12 @@ video {
     gap: 10px;
     flex-wrap: wrap;
     font-size: 13px;
+}
+
+.caption-left input[type="range"] {
+    width: 95px;
+    accent-color: #29b6f6;
+    cursor: pointer;
 }
 
 .burn-check {
