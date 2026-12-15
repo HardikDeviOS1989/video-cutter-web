@@ -11,7 +11,11 @@ const fileTitle = document.getElementById('file-title');
 const videoPlayer = document.getElementById('video-player');
 
 const captionLang = document.getElementById('caption-lang');
+const maxLinesSelect = document.getElementById('max-lines-select');
+const paddingSlider = document.getElementById('padding-slider');
+const paddingVal = document.getElementById('padding-val');
 const captionBtn = document.getElementById('caption-btn');
+const previewCaptionBtn = document.getElementById('preview-caption-btn');
 const burnCaptionsCheck = document.getElementById('burn-captions-check');
 const captionBox = document.getElementById('caption-box');
 const srtDownload = document.getElementById('srt-download');
@@ -43,6 +47,11 @@ let startSec = 0;
 let endSec = 0;
 let dragMode = null;
 
+// Dynamic caption settings
+let captionPaddingPx = parseInt(paddingSlider.value, 10) || 14;
+let maxCaptionLines = parseInt(maxLinesSelect.value, 10) || 2;
+let rawPreviewText = "આ લાઈવ પ્રિવ્યુ છે • Dynamic Padding & Multi-Line Caption Preview";
+
 // Caption state
 let recognition = null;
 let isRecognizing = false;
@@ -65,9 +74,10 @@ function fmtSRT(sec) {
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 }
 
-// Wrap long text into max 2 compact lines so it stays well inside video frame
-function wrapLines(text, maxChars = 34) {
+// Wrap text into dynamic number of lines (e.g. 2 to 5 lines)
+function wrapLines(text, linesLimit = maxCaptionLines, maxChars = 34) {
     const words = text.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
     const lines = [];
     let current = '';
 
@@ -81,13 +91,46 @@ function wrapLines(text, maxChars = 34) {
         }
     }
     if (current) lines.push(current);
-    return lines.slice(0, 2);
+    return lines.slice(0, Math.max(1, linesLimit));
 }
+
+function applyDynamicCaptionStyle() {
+    captionPaddingPx = parseInt(paddingSlider.value, 10) || 14;
+    maxCaptionLines = parseInt(maxLinesSelect.value, 10) || 2;
+
+    paddingVal.textContent = `${captionPaddingPx}px`;
+    captionBox.style.padding = `${captionPaddingPx}px ${Math.round(captionPaddingPx * 1.35)}px`;
+
+    if (captionBox.style.display !== 'none' && rawPreviewText) {
+        captionBox.textContent = wrapLines(rawPreviewText, maxCaptionLines, 34).join('\n');
+    }
+}
+
+paddingSlider.addEventListener('input', applyDynamicCaptionStyle);
+maxLinesSelect.addEventListener('change', () => {
+    applyDynamicCaptionStyle();
+    updateSRTDownloadLink();
+});
+
+previewCaptionBtn.addEventListener('click', () => {
+    const sample = captionsList.length
+        ? captionsList[captionsList.length - 1].text
+        : "આ કેપ્શન પ્રિવ્યુ છે — પેડિંગ અને લાઈન્સ બદલીને તરત ચેક કરો કે કેવું દેખાય છે.";
+    rawPreviewText = sample;
+    const isVisible = captionBox.style.display !== 'none' && captionBox.textContent === wrapLines(rawPreviewText, maxCaptionLines, 34).join('\n');
+    if (isVisible) {
+        captionBox.style.display = 'none';
+    } else {
+        captionBox.style.display = 'block';
+        captionBox.textContent = wrapLines(rawPreviewText, maxCaptionLines, 34).join('\n');
+    }
+    applyDynamicCaptionStyle();
+});
 
 function updateSRTDownloadLink() {
     if (!captionsList.length) return;
     const srtContent = captionsList
-        .map((c, idx) => `${idx + 1}\n${fmtSRT(c.start)} --> ${fmtSRT(c.end)}\n${wrapLines(c.text, 34).join('\n')}\n`)
+        .map((c, idx) => `${idx + 1}\n${fmtSRT(c.start)} --> ${fmtSRT(c.end)}\n${wrapLines(c.text, maxCaptionLines, 34).join('\n')}\n`)
         .join('\n');
 
     const blob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
@@ -178,6 +221,7 @@ captionBtn.addEventListener('click', () => {
         cueStartTime = videoPlayer.currentTime || 0;
         captionBtn.textContent = '⏹ Stop Captions';
         captionBox.style.display = 'block';
+        applyDynamicCaptionStyle();
         statusText.textContent = `Listening (${captionLang.value})... Video play karo.`;
         if (videoPlayer.paused) {
             videoPlayer.play();
@@ -197,14 +241,16 @@ captionBtn.addEventListener('click', () => {
                     text: transcript
                 });
                 cueStartTime = videoPlayer.currentTime || endT;
-                captionBox.textContent = wrapLines(transcript, 34).join('\n');
+                rawPreviewText = transcript;
+                captionBox.textContent = wrapLines(transcript, maxCaptionLines, 34).join('\n');
                 updateSRTDownloadLink();
             } else {
                 interimText += transcript + ' ';
             }
         }
         if (interimText.trim()) {
-            captionBox.textContent = wrapLines(interimText.trim(), 34).join('\n');
+            rawPreviewText = interimText.trim();
+            captionBox.textContent = wrapLines(rawPreviewText, maxCaptionLines, 34).join('\n');
         }
     };
 
@@ -246,6 +292,7 @@ videoUpload.addEventListener('change', (e) => {
     videoPlayer.src = URL.createObjectURL(selectedFile);
     uploadBox.style.display = 'none';
     editorBox.style.display = 'block';
+    applyDynamicCaptionStyle();
     statusText.textContent = 'Timeline frames banavi rahya che...';
 
     videoPlayer.onloadedmetadata = async () => {
@@ -291,8 +338,9 @@ videoPlayer.addEventListener('timeupdate', () => {
     if (!isRecognizing && captionsList.length > 0) {
         const activeCue = captionsList.find(c => curT >= c.start && curT <= c.end);
         if (activeCue) {
+            rawPreviewText = activeCue.text;
             captionBox.style.display = 'block';
-            captionBox.textContent = wrapLines(activeCue.text, 34).join('\n');
+            captionBox.textContent = wrapLines(activeCue.text, maxCaptionLines, 34).join('\n');
         } else {
             captionBox.style.display = 'none';
         }
@@ -344,7 +392,7 @@ endTimeInput.addEventListener('change', () => {
     syncTrim(endSec);
 });
 
-// Burn captions directly onto canvas frames + record trimmed segment
+// Burn dynamic padded multi-line captions onto canvas frames
 async function renderBurnedVideoWithCanvas(start, end) {
     const renderVid = document.createElement('video');
     renderVid.src = URL.createObjectURL(selectedFile);
@@ -390,10 +438,11 @@ async function renderBurnedVideoWithCanvas(start, end) {
     renderVid.currentTime = start;
     await new Promise((res) => { renderVid.onseeked = res; });
 
-    const fontSize = Math.max(20, Math.round(vh * 0.042));
+    const scaleFactor = Math.max(0.8, vh / 500);
+    const fontSize = Math.max(20, Math.round(vh * 0.04));
     const lineHeight = Math.round(fontSize * 1.35);
-    const padX = Math.max(16, Math.round(vw * 0.025));
-    const padY = Math.max(10, Math.round(vh * 0.015));
+    const padX = Math.max(10, Math.round(captionPaddingPx * 1.35 * scaleFactor));
+    const padY = Math.max(8, Math.round(captionPaddingPx * scaleFactor));
     const safeMarginX = Math.max(28, Math.round(vw * 0.06));
     const safeBottom = Math.max(28, Math.round(vh * 0.06));
 
@@ -414,7 +463,7 @@ async function renderBurnedVideoWithCanvas(start, end) {
         const activeCue = captionsList.find(c => t >= c.start && t <= c.end);
 
         if (activeCue && activeCue.text.trim()) {
-            const lines = wrapLines(activeCue.text, 34);
+            const lines = wrapLines(activeCue.text, maxCaptionLines, 34);
             octx.font = `600 ${fontSize}px "Segoe UI", Arial, sans-serif`;
             octx.textAlign = 'center';
             octx.textBaseline = 'middle';
@@ -431,13 +480,11 @@ async function renderBurnedVideoWithCanvas(start, end) {
             const boxX = (vw - boxW) / 2;
             const boxY = vh - safeBottom - boxH;
 
-            // Rounded dark box with padding
-            octx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+            octx.fillStyle = 'rgba(0, 0, 0, 0.84)';
             octx.beginPath();
             octx.roundRect(boxX, boxY, boxW, boxH, 12);
             octx.fill();
 
-            // Draw lines centered inside box
             octx.fillStyle = '#ffffff';
             lines.forEach((line, idx) => {
                 const textY = boxY + padY + lineHeight * (idx + 0.5);
@@ -473,7 +520,7 @@ cutBtn.addEventListener('click', async () => {
 
     try {
         if (shouldBurn) {
-            statusText.innerText = "Captions sathe video render thai rahyu che... (Segment puru thay tya sudhi rah juo)";
+            statusText.innerText = "Dynamic captions sathe video render thai rahyu che...";
             const burnedBlob = await renderBurnedVideoWithCanvas(start, end);
             const url = URL.createObjectURL(burnedBlob);
             downloadLink.href = url;
