@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Online Video Cutter</title>
+    <title>Online Video Cutter + Captions</title>
     <script src="coi-serviceworker.js"></script>
     <link rel="stylesheet" href="style.css">
     <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
@@ -11,7 +11,6 @@
 <body>
 
     <div class="cutter-app">
-        <!-- Top Toolbar -->
         <div class="top-bar">
             <div class="left-tools">
                 <button id="open-btn" class="tool-pill active">✂ Trim</button>
@@ -23,23 +22,38 @@
             </div>
         </div>
 
-        <!-- Upload Box -->
         <div class="upload-box" id="upload-box">
             <h2>Online Video Cutter</h2>
-            <p class="subtitle">Video select karo, filmstrip par handle khechi ne cut karo ane download karo.</p>
+            <p class="subtitle">Video trim karo ane Hindi, English ke Gujarati captions banavo.</p>
             <button id="select-btn" class="save-cta">Open File</button>
             <p class="hint">MP4, WebM, MOV supported</p>
         </div>
 
-        <!-- Editor Box -->
         <div class="editor-box" id="editor-box" style="display: none;">
             <div id="file-title" class="file-title"></div>
 
             <div class="player-wrap">
                 <video id="video-player" playsinline></video>
+                <div id="caption-box" class="caption-box" style="display: none;"></div>
             </div>
 
-            <!-- Filmstrip Timeline with Left & Right Handles -->
+            <!-- Caption Controls -->
+            <div class="caption-bar">
+                <div class="caption-left">
+                    <label for="caption-lang">Voice Language:</label>
+                    <select id="caption-lang">
+                        <option value="hi-IN">Hindi (हिन्दी)</option>
+                        <option value="en-IN">English</option>
+                        <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+                    </select>
+                    <button id="caption-btn" class="tool-pill">🎙 Start Auto Captions</button>
+                </div>
+                <div class="caption-right">
+                    <a id="srt-download" class="srt-btn" style="display: none;">Download .SRT</a>
+                </div>
+            </div>
+
+            <!-- Filmstrip Timeline -->
             <div class="timeline-wrap">
                 <div class="time-tags">
                     <span id="start-tag" class="time-tag">00:00.0</span>
