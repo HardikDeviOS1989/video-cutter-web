@@ -10,6 +10,11 @@ const editorBox = document.getElementById('editor-box');
 const fileTitle = document.getElementById('file-title');
 const videoPlayer = document.getElementById('video-player');
 
+const captionLang = document.getElementById('caption-lang');
+const captionBtn = document.getElementById('caption-btn');
+const captionBox = document.getElementById('caption-box');
+const srtDownload = document.getElementById('srt-download');
+
 const timelineBar = document.getElementById('timeline-bar');
 const canvas = document.getElementById('filmstrip-canvas');
 const ctx = canvas.getContext('2d');
@@ -37,11 +42,38 @@ let startSec = 0;
 let endSec = 0;
 let dragMode = null;
 
+// Caption state
+let recognition = null;
+let isRecognizing = false;
+let captionsList = [];
+let cueStartTime = 0;
+
 function fmt(sec) {
     const s = Math.max(0, Number(sec) || 0);
     const m = Math.floor(s / 60);
     const r = s % 60;
     return `${String(m).padStart(2, '0')}:${r.toFixed(1).padStart(4, '0')}`;
+}
+
+function fmtSRT(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = Math.floor(s % 60);
+    const ms = Math.floor((s - Math.floor(s)) * 1000);
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+function buildSRTFile() {
+    if (!captionsList.length) return;
+    const srtContent = captionsList
+        .map((c, idx) => `${idx + 1}\n${fmtSRT(c.start)} --> ${fmtSRT(c.end)}\n${c.text}\n`)
+        .join('\n');
+
+    const blob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
+    srtDownload.href = URL.createObjectURL(blob);
+    srtDownload.download = `${(selectedFile?.name || 'video').replace(/\.[^/.]+$/, '')}.srt`;
+    srtDownload.style.display = 'inline-block';
 }
 
 function syncTrim(seekTo = null) {
@@ -98,12 +130,96 @@ async function buildFilmstrip(file) {
     URL.revokeObjectURL(tempVid.src);
 }
 
+captionBtn.addEventListener('click', () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+        alert("Tamara browser ma Web Speech API support nathi (Chrome ma try karo).");
+        return;
+    }
+
+    if (isRecognizing) {
+        isRecognizing = false;
+        recognition.stop();
+        captionBtn.textContent = '🎙 Start Auto Captions';
+        statusText.textContent = 'Captions stopped.';
+        buildSRTFile();
+        return;
+    }
+
+    captionsList = [];
+    srtDownload.style.display = 'none';
+    recognition = new SpeechRec();
+    recognition.lang = captionLang.value; // hi-IN, en-IN, gu-IN
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    recognition.onstart = () => {
+        isRecognizing = true;
+        cueStartTime = videoPlayer.currentTime || 0;
+        captionBtn.textContent = '⏹ Stop Captions';
+        captionBox.style.display = 'block';
+        statusText.textContent = `Listening (${captionLang.value})... Video play karo.`;
+        if (videoPlayer.paused) {
+            videoPlayer.play();
+            playBtn.textContent = '❚❚';
+        }
+    };
+
+    recognition.onresult = (event) => {
+        let interimText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript.trim();
+            if (event.results[i].isFinal) {
+                const endT = Math.max(cueStartTime + 0.5, videoPlayer.currentTime || cueStartTime + 1);
+                captionsList.push({
+                    start: cueStartTime,
+                    end: endT,
+                    text: transcript
+                });
+                cueStartTime = videoPlayer.currentTime || endT;
+                captionBox.textContent = transcript;
+                buildSRTFile();
+            } else {
+                interimText += transcript + ' ';
+            }
+        }
+        if (interimText.trim()) {
+            captionBox.textContent = interimText.trim();
+        }
+    };
+
+    recognition.onerror = (e) => {
+        console.error(e);
+        statusText.textContent = `Caption error: ${e.error}`;
+    };
+
+    recognition.onend = () => {
+        if (isRecognizing) {
+            cueStartTime = videoPlayer.currentTime || 0;
+            try { recognition.start(); } catch (_) {}
+        } else {
+            captionBtn.textContent = '🎙 Start Auto Captions';
+        }
+    };
+
+    try {
+        recognition.start();
+    } catch (err) {
+        console.error(err);
+    }
+});
+
 selectBtn.addEventListener('click', () => videoUpload.click());
 changeFileBtn.addEventListener('click', () => videoUpload.click());
 
 videoUpload.addEventListener('change', (e) => {
     selectedFile = e.target.files[0];
     if (!selectedFile) return;
+
+    captionsList = [];
+    captionBox.style.display = 'none';
+    captionBox.textContent = '';
+    srtDownload.style.display = 'none';
 
     fileTitle.textContent = selectedFile.name;
     videoPlayer.src = URL.createObjectURL(selectedFile);
@@ -147,11 +263,23 @@ playBtn.addEventListener('click', () => {
 
 videoPlayer.addEventListener('timeupdate', () => {
     if (!totalDuration) return;
-    const pct = (videoPlayer.currentTime / totalDuration) * 100;
+    const curT = videoPlayer.currentTime;
+    const pct = (curT / totalDuration) * 100;
     playLine.style.left = `${pct}%`;
-    curTag.textContent = fmt(videoPlayer.currentTime);
+    curTag.textContent = fmt(curT);
 
-    if (videoPlayer.currentTime >= endSec) {
+    // Show saved captions during playback
+    if (!isRecognizing && captionsList.length > 0) {
+        const activeCue = captionsList.find(c => curT >= c.start && curT <= c.end);
+        if (activeCue) {
+            captionBox.style.display = 'block';
+            captionBox.textContent = activeCue.text;
+        } else {
+            captionBox.style.display = 'none';
+        }
+    }
+
+    if (curT >= endSec) {
         videoPlayer.pause();
         playBtn.textContent = '▶';
         videoPlayer.currentTime = startSec;
