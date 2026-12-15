@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Online Video Cutter + Burned Captions</title>
+    <title>Online Video Cutter + Dynamic Captions</title>
     <script src="coi-serviceworker.js"></script>
     <link rel="stylesheet" href="style.css">
     <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
@@ -24,7 +24,7 @@
 
         <div class="upload-box" id="upload-box">
             <h2>Online Video Cutter</h2>
-            <p class="subtitle">Video trim karo ane safe-padded captions sathe download karo.</p>
+            <p class="subtitle">Video trim karo ane dynamic padding + multi-line captions sathe download karo.</p>
             <button id="select-btn" class="save-cta">Open File</button>
             <p class="hint">MP4, WebM, MOV supported</p>
         </div>
@@ -42,16 +42,30 @@
             <!-- Caption Controls -->
             <div class="caption-bar">
                 <div class="caption-left">
-                    <label for="caption-lang">Voice Language:</label>
+                    <label for="caption-lang">Language:</label>
                     <select id="caption-lang">
                         <option value="hi-IN">Hindi (हिन्दी)</option>
                         <option value="en-IN">English</option>
                         <option value="gu-IN">Gujarati (ગુજરાતી)</option>
                     </select>
+
+                    <label for="max-lines-select">Max Lines:</label>
+                    <select id="max-lines-select">
+                        <option value="2" selected>2 Lines</option>
+                        <option value="3">3 Lines</option>
+                        <option value="4">4 Lines</option>
+                        <option value="5">5 Lines</option>
+                    </select>
+
+                    <label for="padding-slider">Padding: <strong id="padding-val">14px</strong></label>
+                    <input type="range" id="padding-slider" min="6" max="44" value="14" step="1">
+
                     <button id="caption-btn" class="tool-pill">🎙 Start Auto Captions</button>
+                    <button id="preview-caption-btn" class="tool-pill">👁 Preview</button>
+
                     <label class="burn-check">
                         <input type="checkbox" id="burn-captions-check" checked>
-                        Burn Captions in Download
+                        Burn in Download
                     </label>
                 </div>
                 <div class="caption-right">
