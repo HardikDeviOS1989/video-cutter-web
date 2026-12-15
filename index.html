@@ -10,48 +10,71 @@
 </head>
 <body>
 
-    <div class="container">
-        <h1>Online Video Cutter</h1>
-        <p class="subtitle">Slider khechi ne Start ane End set karo ane video cut karo.</p>
+    <div class="cutter-app">
+        <!-- Top Toolbar -->
+        <div class="top-bar">
+            <div class="left-tools">
+                <button id="open-btn" class="tool-pill active">✂ Trim</button>
+                <button id="change-file-btn" class="tool-pill">📁 Open File</button>
+                <input type="file" id="video-upload" accept="video/*" hidden>
+            </div>
+            <div class="right-tools">
+                <button id="reset-btn" class="icon-action" title="Reset">↺ Reset</button>
+            </div>
+        </div>
 
+        <!-- Upload Box -->
         <div class="upload-box" id="upload-box">
-            <input type="file" id="video-upload" accept="video/*" hidden>
-            <button id="select-btn" class="primary-btn">Open File (Video Select Karo)</button>
+            <h2>Online Video Cutter</h2>
+            <p class="subtitle">Video select karo, filmstrip par handle khechi ne cut karo ane download karo.</p>
+            <button id="select-btn" class="save-cta">Open File</button>
             <p class="hint">MP4, WebM, MOV supported</p>
         </div>
 
+        <!-- Editor Box -->
         <div class="editor-box" id="editor-box" style="display: none;">
-            <video id="video-player" controls></video>
+            <div id="file-title" class="file-title"></div>
 
-            <div class="controls">
-                <div class="slider-group">
-                    <div class="slider-row">
-                        <label for="start-slider">Start Time: <span id="start-label">0.0s</span></label>
-                        <input type="range" id="start-slider" min="0" max="100" value="0" step="0.1">
-                    </div>
-                    <div class="slider-row">
-                        <label for="end-slider">End Time: <span id="end-label">0.0s</span></label>
-                        <input type="range" id="end-slider" min="0" max="100" value="10" step="0.1">
-                    </div>
-                    <p class="selected-info">Selected Duration: <strong id="duration-label">0.0s</strong></p>
+            <div class="player-wrap">
+                <video id="video-player" playsinline></video>
+            </div>
+
+            <!-- Filmstrip Timeline with Left & Right Handles -->
+            <div class="timeline-wrap">
+                <div class="time-tags">
+                    <span id="start-tag" class="time-tag">00:00.0</span>
+                    <span id="cur-tag" class="time-tag cur">00:00.0</span>
+                    <span id="end-tag" class="time-tag">00:00.0</span>
                 </div>
 
-                <div class="time-inputs">
-                    <div>
-                        <label for="start-time">Start (sec):</label>
+                <div id="timeline-bar" class="timeline-bar">
+                    <canvas id="filmstrip-canvas"></canvas>
+                    <div id="shade-left" class="shade"></div>
+                    <div id="shade-right" class="shade"></div>
+                    <div id="trim-window" class="trim-window"></div>
+                    <div id="handle-left" class="handle left" title="Drag Start">⋮</div>
+                    <div id="handle-right" class="handle right" title="Drag End">⋮</div>
+                    <div id="play-line" class="play-line"></div>
+                </div>
+            </div>
+
+            <!-- Bottom Controls -->
+            <div class="bottom-controls">
+                <div class="bottom-left">
+                    <button id="play-btn" class="play-btn" title="Play / Pause">▶</button>
+                    <div class="num-boxes">
                         <input type="number" id="start-time" value="0" min="0" step="0.1">
-                    </div>
-                    <div>
-                        <label for="end-time">End (sec):</label>
+                        <span>–</span>
                         <input type="number" id="end-time" value="5" min="0" step="0.1">
                     </div>
                 </div>
 
-                <button id="cut-btn" class="action-btn">Trim & Save Video</button>
+                <div class="bottom-right">
+                    <span id="status-text"></span>
+                    <button id="cut-btn" class="save-cta">Save</button>
+                    <a id="download-link" class="download-btn" style="display: none;">Download</a>
+                </div>
             </div>
-
-            <p id="status-text"></p>
-            <a id="download-link" class="download-btn" style="display: none;">Download Cut Video</a>
         </div>
     </div>
 
