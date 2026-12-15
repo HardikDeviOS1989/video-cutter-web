@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Online Video Cutter + Captions</title>
+    <title>Online Video Cutter + Burned Captions</title>
     <script src="coi-serviceworker.js"></script>
     <link rel="stylesheet" href="style.css">
     <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
@@ -24,7 +24,7 @@
 
         <div class="upload-box" id="upload-box">
             <h2>Online Video Cutter</h2>
-            <p class="subtitle">Video trim karo ane Hindi, English ke Gujarati captions banavo.</p>
+            <p class="subtitle">Video trim karo ane safe-padded captions sathe download karo.</p>
             <button id="select-btn" class="save-cta">Open File</button>
             <p class="hint">MP4, WebM, MOV supported</p>
         </div>
@@ -47,6 +47,10 @@
                         <option value="gu-IN">Gujarati (ગુજરાતી)</option>
                     </select>
                     <button id="caption-btn" class="tool-pill">🎙 Start Auto Captions</button>
+                    <label class="burn-check">
+                        <input type="checkbox" id="burn-captions-check" checked>
+                        Burn Captions in Video
+                    </label>
                 </div>
                 <div class="caption-right">
                     <a id="srt-download" class="srt-btn" style="display: none;">Download .SRT</a>
